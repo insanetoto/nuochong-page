@@ -64,6 +64,11 @@ async function review(ctx,route){
  if(ctx.can('knowledge:publish')&&p.pageState==='published')content.append(button('撤回发布',e=>ctx.operate(e.currentTarget,()=>ctx.approve('knowledge.publications.withdraw.v1',scoped(ctx,{pageId:p.pageId,expectedRevision:p.revision}),'撤回当前发布'))));return {node:content};
 }
 
+async function publish(ctx,route){
+ if(!ctx.spaceId)return home(ctx);
+ if(!route.id){const entries=await ctx.api('knowledge.entries.list.v1',scoped(ctx,{view:'manage',status:'reviewed',limit:100}));return {node:h('div',{},heading('发布中心','仅展示已审且可发布的 V2 条目；发布前会重验审校目标与当前快照。'),entries.items.length?table(['条目','版本',''],entries.items.map(e=>[e.title,e.revision,link(ctx,'打开发布确认','publish/'+e.entryId)])):empty('没有已审待发布条目。'))};}
+ const entry=(await ctx.api('knowledge.entries.get.v1',scoped(ctx,{entryId:route.id,view:'manage'}))).entry;const preview=await ctx.api('knowledge.publications.preview.v1',scoped(ctx,{entryRevisionId:entry.revisionId}));const target={spaceId:preview.spaceId,entryRevisionId:preview.entryRevisionId,expectedRevision:preview.expectedRevision,baseSnapshotId:preview.baseSnapshotId,reviewTargetHash:preview.reviewTargetHash,graphHash:preview.graphHash,expectedPolicyRevision:preview.expectedPolicyRevision};const content=h('div',{},heading('发布确认 · '+preview.title,'条目 '+preview.entryId+' · 修订 '+preview.expectedRevision),h('p',{class:'muted'},'当前快照：'+(preview.baseSnapshotId||'首次 V2 快照')+'；空间范围：'+(preview.departmentIds.length?preview.departmentIds.join('、'):'公司公共')),h('p',{class:'small'},'审校目标 '+preview.reviewTargetHash.slice(0,16)+'…'));if(ctx.can('knowledge:publish'))content.append(button('批准并发布',e=>ctx.operate(e.currentTarget,()=>ctx.approve('knowledge.publications.publish.v2',target,'发布 '+preview.title+' 修订 '+preview.expectedRevision),r=>{ctx.notify('已发布：'+r.publicationId+' / 快照 '+r.snapshotId);return ctx.refresh();}),{class:'primary'}));else content.append(empty('当前身份没有发布权限。'));return {node:content};
+}
 async function read(ctx,route){const p=await ctx.api('knowledge.pages.get.v1',scoped(ctx,{pageId:route.id,view:'published'}));return {node:h('div',{},heading(p.title,'现行知识 · 版本 '+p.revision),h('pre',{class:'wiki-body'},p.body),citations(ctx,p.citations))};}
 async function ask(ctx){const query=textField('你想了解什么制度？',{required:true,maxlength:2000,placeholder:'例如：如何申请年假？'});return {node:h('div',{},heading('知识问答','回答仅依据已发布知识，依据不足时会明确说明。请核验引用；回答不会代替制度发布。'),ctx.spaceId&&ctx.can('knowledge:ask')?form(ctx,[query],()=>ctx.mutate('knowledge.answers.ask.v1',scoped(ctx,{query:query.input.value})),'提交问题',job=>ctx.navigate('job/'+job.jobId)):empty('当前没有可用空间或问答权限。'))};}
 async function jobs(ctx,route){if(!ctx.spaceId)return home(ctx);const data=await ctx.api('knowledge.jobs.list.v1',scoped(ctx,route.params.get('after')?{after:route.params.get('after')}:{}));return {node:h('div',{},heading('我的任务','仅展示本人提交的编译与问答任务。'),table(['任务','状态','提交时间'],data.items.map(j=>[link(ctx,j.kind==='compile'?'编译知识':j.question??'知识问答','job/'+j.jobId),tag(j.status),date(j.createdAt)])),pagination(ctx,data,'jobs'))};}
@@ -167,4 +172,4 @@ async function imports(ctx,route){
  return {node:content,...(active?{poll:true}:{})};
 }
 
-export const knowledgeViews={home,search,sources,source,review,read,ask,jobs,job,quality,spaces,imports};
+export const knowledgeViews={home,search,sources,source,review,publish,read,ask,jobs,job,quality,spaces,imports};
